@@ -1,0 +1,22 @@
+[Unit]
+Description=ADDI Translation Service
+After=network.target
+
+[Service]
+Type=simple
+Restart=on-failure
+RestartSec=5s
+WorkingDirectory=/opt/addi
+
+Environment=GCP_PROJECT=<GCP_PROJECT_ID>
+Environment=SECRET_NAME=<SECRET_NAME>
+
+ExecStart=/opt/addi/Translator \
+        --config=/opt/addi/config.json \
+        --secret=true
+
+User=root
+Group=root
+
+[Install]
+WantedBy=multi-user.target

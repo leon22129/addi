@@ -1,0 +1,21 @@
+{
+  "useSecretMgr": true,
+  "use_db": true,
+  "db_ip": "localhost",
+  "db_port": "3306",
+  "db_user": "root",
+  "db_pass": "",
+  "db_schema": "Addi",
+  "LogMaxTotalSize": "20GB",
+  "LogMaxFileSize": "1GB",
+  "LogDirectory": "./logs",
+  "LogFilenamePattern": "service-%Y%m%d-%H%M%S.log",
+  "LogRetentionDays": 30,
+  "LogLevel": "info",
+  "MaskIPAddress": "34.121.76.130",
+  "LocalIPAddress": "10.128.0.2",
+  "LocalPort": 5060,
+  "ListenIPAddress": "0.0.0.0",
+  "GCP_PROJECT_ID": "addi-dev-2cf1",
+  "SECRET_NAME": "addi_server"
+}

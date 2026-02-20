@@ -1,0 +1,47 @@
+[Unit]
+Description=My Awesome Application Service
+# Start after the network is available
+After=network.target
+# If your application depends on a database, add it here:
+# After=network.target mariadb.service
+# Wants=mariadb.service
+
+[Service]
+Type=simple
+# Full path to your application's executable
+ExecStart=/etc/addi/Translator -debug=true -secret=true
+
+# (Optional) Command to stop your application gracefully
+# ExecStop=/opt/myapp/stop-myapp.sh
+
+# (Optional) Command to reload configuration
+# ExecReload=/opt/myapp/reload-myapp.sh
+
+# The directory your application should run from
+WorkingDirectory=/etc/addi
+
+# User and Group to run as (create this user/group if it doesn't exist)
+User=root
+Group=root
+
+# Restart behavior
+Restart=on-failure
+RestartSec=5s
+
+# (Optional) Environment variables
+# Environment="APP_ENV=production"
+# Environment="PORT=8080"
+# EnvironmentFile=/etc/myapp/myapp.env
+
+# (Optional) If Type=forking, specify the PID file
+# PIDFile=/run/myapplication/myapplication.pid
+
+# (Optional) Logging - by default, stdout/stderr go to the systemd journal
+# StandardOutput=journal
+# StandardError=journal
+# To log to a file (ensure the user has write permissions):
+# StandardOutput=file:/var/log/myapplication/output.log
+# StandardError=file:/var/log/myapplication/error.log
+
+[Install]
+WantedBy=multi-user.target

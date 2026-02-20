@@ -1,0 +1,27 @@
+# Kamailio Dispatcher List
+# Format: group_id set_id destination_uri [flags [priority [attrs]]]
+#
+# group_id: Integer identifying the group (e.g., 1 for STS, 2 for Twilio)
+# set_id: Deprecated, usually 0 or same as group_id. Let's use 0.
+# destination_uri: SIP URI of the destination (e.g., sip:ip:port or sip:fqdn)
+# flags: 0=Inactive, 1=Active (no probing), 2=Activating, 3=Probing
+#        Use '1' for destinations that don't need probing (like registered STS)
+#        Use '3' for destinations that need OPTIONS probing (like Twilio)
+# priority: Higher value means lower probability of selection (used by some algorithms)
+# attrs: Key=value pairs for custom attributes (e.g., weight=10)
+
+# --- Group 1: SIP Translation Servers (STS) ---
+# This group will be populated dynamically by Kamailio based on REGISTER events.
+# Leave this section empty initially, or add placeholder comments.
+# Example dynamic entry added by Kamailio:
+# 1 0 sip:10.140.0.4:5060 1 0
+
+# --- Group 2: Twilio ---
+# Define Twilio endpoint(s) here. Use FQDN for resilience.
+# Enable probing (flag=3) to send OPTIONS checks.
+2 0 sip:inbound.twilio.com:5060 3 0
+
+# Add more Twilio entries if they have multiple FQDNs/IPs for signaling
+# Example with IP (less preferred than FQDN):
+# 2 0 sip:54.172.60.1:5060 3 0
+

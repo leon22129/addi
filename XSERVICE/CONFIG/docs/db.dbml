@@ -1,0 +1,275 @@
+Project addi_model {
+  database_type: 'MySQL'
+  Note: 'ADDI Model Database Schema - Global and Client Configuration'
+}
+
+// ===== GLOBAL CONFIGURATION TABLES =====
+
+Table vendor {
+  id char(36) [pk, not null, unique, note: 'Primary key UUID']
+  vendor_name varchar(255) [not null, unique, note: 'UniqueIndex(deleted_at, vendor_name)']
+  description varchar(255) [note: 'unused']
+  contact_email varchar(255) [note: 'unused']
+  contact_phone varchar(255) [note: 'unused']
+  active tinyint(1) [default: true, note: 'default(true)']
+  vendor_code varchar(255) [note: 'unused']
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, vendor_name)']
+
+  Indexes {
+    (deleted_at, vendor_name) [unique, name: 'idx_vendor_deleted_vendor_name']
+  }
+}
+
+Table country {
+  pk bigint [pk, not null, unique, note: 'Primary key']
+  id char(2) [not null, unique, note: 'two character country code. UniqueIndex(deleted_at, ID)']
+  country_name varchar(100) [not null, note: 'unused']
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, ID)']
+
+  Indexes {
+    (deleted_at, id) [unique, name: 'idx_country_deleted_id']
+  }
+}
+
+Table dialect {
+  pk bigint [pk, not null, unique, note: 'Primary key']
+  id char(36) [not null, unique, note: 'UniqueIndex(deleted_at, id) - ID is set by BeforeCreate and BeforeUpdate hooks - DialectCode upper-case']
+  country_code char(2) [not null, note: 'References country.id']
+  dialect_code varchar(255) [not null, note: 'BCPLanguageCode']
+  dialect_name varchar(255) [not null]
+  display_code varchar(255) [not null]
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, id)']
+
+  Indexes {
+    (deleted_at, id) [unique, name: 'idx_dialect_deleted_id']
+  }
+}
+
+Table asr_engine {
+  id char(36) [pk, not null, unique]
+  asr_name varchar(64) [not null, unique, note: 'UniqueIndex(deleted_at, asr_name)']
+  vendor_id char(36) [not null, note: 'References vendor.id']
+  dialect_code char(36) [not null, note: 'References dialect.id']
+  dialect_override varchar(255)
+  ml_model varchar(255) [not null, note: 'ASR AI Model']
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, asr_name)']
+
+  Indexes {
+    (deleted_at, asr_name) [unique, name: 'idx_asrprofile_deleted_asr_name']
+  }
+}
+
+Table tts_engine {
+  id char(36) [pk, not null, unique]
+  tts_profile_name varchar(64) [not null, unique, note: 'UniqueIndex(deleted_at, tts_profile_name)']
+  description varchar(255) [not null]
+  vendor_id char(36) [not null, note: 'References vendor.id']
+  dialect_code char(36) [not null, note: 'References dialect.id']
+  alternate_identifier varchar(255)
+  vendor_model varchar(255) [not null]
+  gender varchar(10) [not null]
+  created_at datetime(3) [not null]
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, note: 'UniqueIndex(deleted_at, tts_profile_name)']
+
+  Indexes {
+    (deleted_at, tts_profile_name) [unique, name: 'idx_ttsprofile_deleted_tts_profile_name']
+  }
+}
+
+Table translation_engine {
+  id char(36) [pk, not null, unique]
+  engine_name varchar(64) [not null, unique, note: 'UniqueIndex(deleted_at, engine_name)']
+  vendor_id char(36) [not null, note: 'References vendor.id']
+  product varchar(255) [not null]
+  vendor_account varchar(255) [not null, note: 'gcloud Secret Key']
+  source_dialect char(36) [not null, note: 'References dialect.id']
+  target_dialect char(36) [not null, note: 'References dialect.id']
+  source_override varchar(255)
+  target_override varchar(255)
+  ml_model varchar(255) [not null, note: 'TTS AI Model']
+  created_at datetime(3) [not null]
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, engine_name)']
+
+  Indexes {
+    (deleted_at, engine_name) [unique, name: 'idx_xengine_deleted_engine_name']
+  }
+}
+
+// ===== CLIENT CONFIGURATION TABLES =====
+
+Table client {
+  id char(36) [pk, not null, unique]
+  client_name varchar(100) [not null, unique, note: 'UniqueIndex(deleted_at, client_name)']
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, client_name)']
+
+  Indexes {
+    (deleted_at, client_name) [unique, name: 'idx_client_deleted_client_name']
+  }
+
+  Note: 'Client configuration table'
+}
+
+Table subclient {
+  id char(36) [pk, not null, unique]
+  subclient_name varchar(100) [not null, unique, note: 'UniqueIndex(deleted_at, subclient_name, master_key)']
+  master_key char(36) [not null, unique, note: 'UniqueIndex(deleted_at, subclient_name, master_key) - References client.id']
+  lob varchar(100) [not null]
+  bucket varchar(255) [not null]
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at, subclient_name, master_key)']
+
+  Indexes {
+    (deleted_at, subclient_name, master_key) [unique, name: 'idx_subclient_deleted_sub_client_master']
+  }
+}
+
+Table language_map {
+  id char(36) [pk, not null, unique]
+  map_name varchar(255) [not null, unique, note: 'UniqueIndex(map_name, deleted_at)']
+  subclient_id char(36) [not null, note: 'References subclient.id']
+  dialect_id char(36) [not null, note: 'References dialect.id']
+  tts_id char(36) [not null, note: 'References tts_engine.id']
+  asr_id char(36) [not null, note: 'References asr_engine.id']
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(map_name, deleted_at)']
+
+  Indexes {
+    (map_name, deleted_at) [unique, name: 'idx_languagemap_map_name_deleted']
+  }
+}
+
+Table translation_map {
+  id char(36) [pk, not null, unique]
+  map_name varchar(100) [not null, unique, note: 'UniqueIndex(map_name, subclient_id, deleted_at)']
+  map_index varchar(255) [not null, unique, note: 'UniqueIndex(map_index, subclient_id, deleted_at); BeforeCreate / BeforeUpdate combination of subclient_id-Source-Target [6858e1b8-fce8-8000-9722-a36c150b4908]-[EN-US]-[FR-CA]']
+  subclient_id char(36) [not null, unique, note: 'UniqueIndex(map_name, subclient_id, deleted_at); UniqueIndex(map_index, subclient_id, deleted_at); References sub_client.id']
+  source_language char(36) [not null, note: 'References dialect.id']
+  target_language char(36) [not null, note: 'References dialect.id']
+  profile char(36) [not null, note: 'References translation_engine.id']
+  skip_translation tinyint(1) [not null, default: 0, note: 'default(0)']
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null unique, note: 'UniqueIndex(map_name, subclient_id, deleted_at); UniqueIndex(map_index, subclient_id, deleted_at)']
+
+  Indexes {
+    (map_name, subclient_id, deleted_at) [unique, name: 'udx_translation_map_name_subclient']
+    (map_index, subclient_id, deleted_at) [unique, name: 'udx_translation_map_index_subclient']
+  }
+}
+
+Table siptrunk {
+  id char(36) [pk, not null, unique]
+  subclient_id char(36) [not null, note: 'References subclient.id']
+  trunk_name varchar(255) [not null, unique, note: 'UniqueIndex(trunk_name,deleted_at)']
+  remote_ip varchar(45)
+  remote_port int
+  user varchar(255)
+  password varchar(255)
+  default_ani varchar(255)
+  enabled tinyint(1)
+  realm varchar(255)
+  domain varchar(255)
+  trunk_port int
+  optionl_internal int
+  require_registration tinyint(1)
+  is_direct tinyint(1)
+  parent_code varchar(255)
+  sbc_group_id int
+  tenant_id varchar(255)
+  transaction_header varchar(255)
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(trunk_name,deleted_at)']
+
+  Indexes {
+    (trunk_name, deleted_at) [unique, name: 'idx_siptrunk_trunk_name_deleted']
+  }
+}
+
+Table directory {
+  id char(36) [pk, not null, unique]
+  directory_id varchar(255) [not null, unique, note: 'UniqueIndex(deleted_at,directory_id,siptrunk_id)']
+  phone_number varchar(20) [not null, unique, note: 'UniqueIndex(deleted_at, phone_number)']
+  subclient_id char(36) [not null, note: 'References subclient.id']
+  siptrunk_id char(36) [not null, unique, note: 'UniqueIndex(deleted_at,directory_id,siptrunk_id) - References siptrunk.id']
+  language_id char(36) [not null, note: 'References language_map.id']
+  target_id char(36) [not null, note: 'References translation_map.id']
+  greeting text [not null]
+  greeting_code varchar(64) [not null]
+  greeting_model varchar(255) [not null]
+  transcription varchar(255)
+  single_channel_bridge bool
+  outbound varchar(255)
+  outbound_trunk varchar(255)
+  outbound_close bool
+  outbound_agent bool
+  inbound_agent bool
+  transaction_key varchar(255)
+  comfort_tone bool
+  moderation double
+  dlp varchar(255)
+  dlp_realtime bool
+  wrapup text
+  updated_by varchar(255) [not null, default: 'system', note: 'default(system)']
+  created_at datetime(3) [not null]
+  updated_at datetime(3) [not null]
+  deleted_at datetime(3) [not null, unique, note: 'UniqueIndex(deleted_at,directory_id,siptrunk_id);UniqueIndex(deleted_at, phone_number)']
+
+  Indexes {
+    (deleted_at, directory_id, siptrunk_id) [unique, name: 'idx_directory_deleted_directory_siptrunk']
+    (deleted_at, phone_number) [unique, name: 'idx_directory_deleted_phone_number']
+  }
+}
+
+// ===== RELATIONSHIPS =====
+
+// Global Configuration Relationships
+Ref: dialect.country_code > country.id
+Ref: asr_engine.vendor_id > vendor.id
+Ref: asr_engine.dialect_code > dialect.id
+Ref: tts_engine.vendor_id > vendor.id
+Ref: tts_engine.dialect_code > dialect.id
+Ref: translation_engine.vendor_id > vendor.id
+Ref: translation_engine.source_dialect > dialect.id
+Ref: translation_engine.target_dialect > dialect.id
+
+// Client Configuration Relationships
+Ref: subclient.master_key > client.id
+Ref: language_map.subclient_id > subclient.id
+Ref: language_map.dialect_id > dialect.id
+Ref: language_map.asr_id > asr_engine.id
+Ref: language_map.tts_id > tts_engine.id
+Ref: translation_map.subclient_id > subclient.id
+Ref: translation_map.source_language > dialect.id
+Ref: translation_map.target_language > dialect.id
+Ref: translation_map.profile > translation_engine.id
+Ref: siptrunk.subclient_id > subclient.id
+Ref: directory.subclient_id > subclient.id
+// Ref: directory.siptrunk_id > siptrunk.id
+Ref: directory.language_id > language_map.id
+Ref: directory.target_id > language_map.id

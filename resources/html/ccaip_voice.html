@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CCAIP Live Transcription Voice</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overscroll-behavior: none; /* Prevents pull-to-refresh on mobile */
+        }
+        #chatMessages::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chatMessages::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        #chatMessages::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        #chatMessages::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .message-bubble {
+            max-width: 75%;
+            word-wrap: break-word;
+        }
+        video {
+            width: 100%;
+            height: auto;
+            object-fit: cover;
+        }
+        .flag-emoji {
+            font-size: 1.2em;
+            margin-right: 0.3em;
+        }
+        /* Class to hide translated text */
+        .translated-text-hidden {
+            display: none !important;
+        }
+        /* Styling for the summary bubble */
+        .summary-bubble {
+            background-color: #FEF9C3; /* Tailwind yellow-100 */
+            color: #713F12; /* Tailwind amber-800 */
+            border: 1px solid #FDE68A; /* Tailwind yellow-200 */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 h-screen flex flex-col overflow-hidden">
+
+<div class="flex flex-col md:flex-row flex-grow overflow-hidden">
+
+    <div class="w-full  flex flex-col bg-white p-4 md:h-full h-full">
+        <div class="flex justify-between items-center mb-2">
+            <div id="connectionStatus" class="text-sm text-gray-500">Initializing...</div>
+            <div class="relative">
+                <button id="menuButton" class="p-2 rounded-md hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6 text-gray-600">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+                    </svg>
+                </button>
+                <div id="dropdownMenu" class="hidden absolute right-0 mt-2 w-72 bg-white rounded-md shadow-xl z-20 p-3 space-y-3 border border-gray-200">
+                    <div>
+                        <label for="languageSelect" class="block text-sm font-medium text-gray-700 mb-1">Change Target Language:</label>
+                        <select id="languageSelect" name="language" class="mt-1 block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md">
+                            <option value="">Loading languages...</option>
+                        </select>
+                        <p id="languageChangeStatus" class="text-xs mt-1"></p>
+                    </div>
+                    <div class="border-t border-gray-200 pt-3">
+                        <div class="flex items-center">
+                            <input id="toggleTranslatedCheckbox" type="checkbox" checked class="h-4 w-4 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                            <label for="toggleTranslatedCheckbox" class="ml-2 block text-sm text-gray-900">Show Translated Text</label>
+                        </div>
+                    </div>
+                    <div class="border-t border-gray-200 pt-3">
+                        <button id="generateSummaryButton" class="w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-2 px-4 rounded-lg shadow text-sm focus:outline-none focus:ring-2 focus:ring-green-700">
+                            Generate Summary
+                        </button>
+                        <p id="summaryStatus" class="text-xs mt-1"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="chatMessages" class="flex-grow overflow-y-auto mb-4 space-y-4 p-3 bg-gray-50 rounded-lg shadow-inner">
+        </div>
+
+        <div class="flex items-center border-t pt-4" >
+            <input type="text" id="messageInput" class="flex-grow border border-gray-300 rounded-lg py-2 px-3 mr-2 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Type your message...">
+            <button id="sendButton" class="bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg shadow focus:outline-none focus:ring-2 focus:ring-blue-700">
+                Send
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const chatMessages = document.getElementById('chatMessages');
+    const messageInput = document.getElementById('messageInput');
+    const sendButton = document.getElementById('sendButton');
+    const connectionStatus = document.getElementById('connectionStatus');
+    const menuButton = document.getElementById('menuButton');
+    const dropdownMenu = document.getElementById('dropdownMenu');
+    const languageSelect = document.getElementById('languageSelect');
+    const toggleTranslatedCheckbox = document.getElementById('toggleTranslatedCheckbox');
+    const generateSummaryButton = document.getElementById('generateSummaryButton');
+    const languageChangeStatus = document.getElementById('languageChangeStatus');
+    const summaryStatus = document.getElementById('summaryStatus');
+
+
+    const LOCAL_PARTICIPANT_ID = 'caller';
+    const REMOTE_PARTICIPANT_ID = 'agent';
+    const PING_INTERVAL = 30000;
+
+    let websocket;
+    let pingIntervalId;
+    let WEBSOCKET_URL;
+    let transactionId; // Will store the Id from the URL (e.g., '12345')
+    let languagesData = {};
+    let showTranslated = true;
+
+    function getUrlParameter(name) {
+        name = name.replace(/[\[]/, '\\[').replace(/[\]]/, '\\]');
+        const regex = new RegExp('[\\?&]' + name + '=([^&#]*)');
+        const results = regex.exec(location.search);
+        return results === null ? '' : decodeURIComponent(results[1].replace(/\+/g, ' '));
+    }
+
+    function getFlagEmoji(countryCode) {
+        const defaultFlag = '🇺🇸';
+        if (!countryCode || typeof countryCode !== 'string') {
+            return defaultFlag;
+        }
+        const code = countryCode.toUpperCase();
+        const flags = {
+            'US': '🇺🇸', 'GB': '🇬🇧', 'FR': '🇫🇷', 'DE': '🇩🇪', 'ES': '🇪🇸', 'IT': '🇮🇹', 'JP': '🇯🇵', 'CN': '🇨🇳',
+            'CA': '🇨🇦', 'AU': '🇦🇺', 'IN': '🇮🇳', 'BR': '🇧🇷', 'RU': '🇷🇺', 'MX': '🇲🇽', 'KR': '🇰🇷', 'ZA': '🇿🇦',
+            'AE': '🇦🇪', 'AR': '🇦🇷', 'CH': '🇨🇭', 'CO': '🇨🇴', 'EG': '🇪🇬', 'HK': '🇭🇰', 'ID': '🇮🇩', 'IE': '🇮🇪',
+            'IL': '🇮🇱', 'MY': '🇲🇾', 'NL': '🇳🇱', 'NO': '🇳🇴', 'NZ': '🇳🇿', 'PH': '🇵🇭', 'PL': '🇵🇱', 'PT': '🇵🇹',
+            'SA': '🇸🇦', 'SE': '🇸🇪', 'SG': '🇸🇬', 'TH': '🇹🇭', 'TR': '🇹🇷', 'TW': '🇹🇼', 'UA': '🇺🇦', 'VN': '🇻🇳',
+            'AR-EG': '🇪🇬', // Specific for Arabic (Egypt) example
+        };
+        // Attempt to match full Id first (like ar-EG), then just the region part (like EG)
+        return flags[code] || flags[code.split('-')[0]] || flags[code.split('-')[1]] || defaultFlag;
+    }
+
+    function connectWebSocket() {
+        if (!WEBSOCKET_URL) {
+            connectionStatus.textContent = "Error: Connection ID missing.";
+            connectionStatus.className = "text-sm text-red-500";
+            return;
+        }
+        connectionStatus.textContent = `Connecting to server...`;
+        connectionStatus.className = "text-sm text-gray-500";
+        websocket = new WebSocket(WEBSOCKET_URL);
+
+        websocket.onopen = () => {
+            connectionStatus.textContent = "Connected.";
+            connectionStatus.className = "text-sm text-green-600";
+            pingIntervalId = setInterval(sendPing, PING_INTERVAL);
+        };
+        websocket.onmessage = (event) => {
+            try {
+                const messageData = JSON.parse(event.data);
+                if (messageData.type === 'pong') return;
+                if (messageData.participant && messageData.text !== undefined && messageData.translated !== undefined) {
+                    displayMessage(messageData);
+                }
+            } catch (error) {
+                console.error("Error parsing message:", error, event.data);
+            }
+        };
+        websocket.onerror = (error) => {
+            console.error("WebSocket error:", error);
+            connectionStatus.textContent = "Connection error.";
+            connectionStatus.className = "text-sm text-red-500";
+        };
+        websocket.onclose = (event) => {
+            if (event.code !== 404) {
+                connectionStatus.textContent = `Disconnected. Reconnecting...`;
+                connectionStatus.className = "text-sm text-orange-500";
+                clearInterval(pingIntervalId);
+                setTimeout(connectWebSocket, 5000);
+            } else {
+                connectionStatus.textContent = `Disconnected. Not Found. Stopping.`;
+                connectionStatus.className = "text-sm text-orange-500";
+                clearInterval(pingIntervalId);
+            }
+        };
+    }
+
+    function sendPing() {
+        if (websocket && websocket.readyState === WebSocket.OPEN) {
+            //websocket.send(JSON.stringify({ type: "ping", timestamp: new Date().toISOString() }));
+        }
+    }
+
+    function displayMessage(data, isSummary = false) {
+        const { participant, timestamp, text, translated, source, target } = data;
+        const messageElement = document.createElement('div');
+        messageElement.classList.add('message-bubble', 'p-3', 'rounded-xl', 'shadow');
+
+        const isLocalUser = participant.toLowerCase() !== LOCAL_PARTICIPANT_ID.toLowerCase();
+
+        if (isSummary) {
+            messageElement.classList.add('summary-bubble', 'self-start', 'mr-auto'); // Yellow background
+        } else if (isLocalUser) {
+            messageElement.classList.add('bg-blue-500', 'text-white', 'self-end', 'ml-auto');
+        } else {
+            messageElement.classList.add('bg-gray-200', 'text-gray-800', 'self-start', 'mr-auto');
+        }
+
+        const participantNameDiv = document.createElement('div');
+        participantNameDiv.classList.add('text-xs', 'font-semibold', 'mb-1');
+        if (isSummary) {
+            participantNameDiv.textContent = participant || "Summary";
+        } else if (isLocalUser) {
+            participantNameDiv.textContent = "You";
+        } else if (participant.toLowerCase() === REMOTE_PARTICIPANT_ID.toLowerCase()) {
+            participantNameDiv.textContent = "End User";
+        } else {
+            participantNameDiv.textContent = participant || "Other";
+        }
+        messageElement.appendChild(participantNameDiv);
+
+        if (isSummary) {
+            const summaryTextDiv = document.createElement('div');
+            summaryTextDiv.textContent = text; // Summary text goes directly here
+            messageElement.appendChild(summaryTextDiv);
+        } else {
+            const originalTextDiv = document.createElement('div');
+            originalTextDiv.classList.add('original-text', 'pb-1', 'mb-1', 'flex', 'items-center');
+            originalTextDiv.dataset.type = "original"; // For toggling
+            if (isLocalUser) originalTextDiv.classList.add('bg-blue-600', 'bg-opacity-50', 'p-2', 'rounded-t-lg');
+            else originalTextDiv.classList.add('bg-gray-300', 'bg-opacity-50', 'p-2', 'rounded-t-lg');
+            const sourceFlag = getFlagEmoji(source || (isLocalUser ? 'US' : '')); // Default source for local
+            originalTextDiv.innerHTML = `<span class="flag-emoji">${sourceFlag}</span> <strong>Original:</strong> ${text || "(empty)"}`;
+            messageElement.appendChild(originalTextDiv);
+
+            const translatedTextDiv = document.createElement('div');
+            translatedTextDiv.classList.add('translated-text', 'pt-1', 'flex', 'items-center');
+            translatedTextDiv.dataset.type = "translated"; // For toggling
+            if (isLocalUser) translatedTextDiv.classList.add('bg-blue-600', 'bg-opacity-25', 'p-2', 'rounded-b-lg');
+            else translatedTextDiv.classList.add('bg-gray-300', 'bg-opacity-25', 'p-2', 'rounded-b-lg');
+            const targetFlag = getFlagEmoji(target || '');
+            translatedTextDiv.innerHTML = `<span class="flag-emoji">${targetFlag}</span> <strong>Translated:</strong> ${translated || "(not translated)"}`;
+            if (!showTranslated) {
+                translatedTextDiv.classList.add('translated-text-hidden');
+            }
+            messageElement.appendChild(translatedTextDiv);
+        }
+
+        const timestampDiv = document.createElement('div');
+        timestampDiv.classList.add('text-xs', 'mt-2');
+        if (isLocalUser && !isSummary) timestampDiv.classList.add('text-blue-200');
+        else if (!isSummary) timestampDiv.classList.add('text-gray-500');
+        else timestampDiv.classList.add('text-amber-700'); // Timestamp color for summary
+        timestampDiv.textContent = new Date(timestamp || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        messageElement.appendChild(timestampDiv);
+
+        chatMessages.appendChild(messageElement);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function sendMessage() {
+        const text = messageInput.value.trim();
+        if (text === '') return;
+        if (websocket && websocket.readyState === WebSocket.OPEN) {
+            const messagePayload = {
+                participant: REMOTE_PARTICIPANT_ID,
+                timestamp: new Date().toISOString(),
+                text: text,
+                translated: text, // Server handles actual translation
+                source: 'US' // Assuming local user's source is US, or make this dynamic
+            };
+            websocket.send(JSON.stringify(messagePayload));
+            messageInput.value = '';
+        } else {
+            connectionStatus.textContent = "Not connected. Try again.";
+            connectionStatus.className = "text-sm text-red-500";
+            setTimeout(() => { /* Revert status or update based on current state */
+                if (websocket && websocket.readyState === WebSocket.OPEN) {
+                    connectionStatus.textContent = "Connected.";
+                    connectionStatus.className = "text-sm text-green-600";
+                } else if (!WEBSOCKET_URL) {
+                    connectionStatus.textContent = "Error: Connection ID missing.";
+                    connectionStatus.className = "text-sm text-red-500 font-bold";
+                } else {
+                    connectionStatus.textContent = `Disconnected. Reconnecting...`;
+                    connectionStatus.className = "text-sm text-orange-500";
+                }
+            }, 3000);
+        }
+    }
+
+    async function fetchLanguages() {
+        languageSelect.disabled = true;
+        languageSelect.innerHTML = '<option value="">Loading languages...</option>';
+        try {
+            const response = await fetch('/addi/v1/languages'); // API endpoint for languages
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+            const data = await response.json();
+            languagesData = data;
+            populateLanguageMenu();
+            languageSelect.disabled = false;
+        } catch (error) {
+            console.error("Failed to fetch languages:", error);
+            languageSelect.innerHTML = '<option value="">Error loading</option>';
+            languageChangeStatus.textContent = "Failed to load languages.";
+            languageChangeStatus.className = "text-xs mt-1 text-red-500";
+        }
+    }
+
+    function populateLanguageMenu() {
+        languageSelect.innerHTML = '<option value="">Select target language...</option>'; // Clear previous
+        if (Object.keys(languagesData).length === 0) {
+            languageSelect.innerHTML = '<option value="">No languages available</option>';
+            return;
+        }
+        for (const langKey in languagesData) {
+            const lang = languagesData[langKey];
+            const option = document.createElement('option');
+            option.value = lang.key; // e.g., "arabic"
+            option.textContent = lang.name; // e.g., "Arabic"
+            languageSelect.appendChild(option);
+        }
+    }
+
+    async function handleChangeTargetLanguage() {
+        const selectedLanguageId = languageSelect.value;
+        if (!selectedLanguageId || !transactionId) {
+            languageChangeStatus.textContent = "Select a language.";
+            languageChangeStatus.className = "text-xs mt-1 text-yellow-600";
+            return;
+        }
+
+        languageChangeStatus.textContent = "Updating...";
+        languageChangeStatus.className = "text-xs mt-1 text-gray-500";
+
+        try {
+            const response = await fetch('/addi/v1/language', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    transaction_id: transactionId,
+                    caller: selectedLanguageId // 'caller' field takes the language Id
+                })
+            });
+            if (!response.ok) {
+                const errorData = await response.text();
+                throw new Error(`API error! status: ${response.status}. ${errorData}`);
+            }
+            languageChangeStatus.textContent = "Target language updated!";
+            languageChangeStatus.className = "text-xs mt-1 text-green-600";
+        } catch (error) {
+            console.error("Failed to change target language:", error);
+            languageChangeStatus.textContent = "Update failed.";
+            languageChangeStatus.className = "text-xs mt-1 text-red-500";
+        }
+        setTimeout(() => dropdownMenu.classList.add('hidden'), 500); // Close menu
+    }
+
+    function handleToggleTranslatedText() {
+        showTranslated = toggleTranslatedCheckbox.checked;
+        const allMessages = chatMessages.querySelectorAll('.message-bubble');
+        allMessages.forEach(bubble => {
+            const translatedDiv = bubble.querySelector('.translated-text');
+            if (translatedDiv) {
+                if (showTranslated) {
+                    translatedDiv.classList.remove('translated-text-hidden');
+                } else {
+                    translatedDiv.classList.add('translated-text-hidden');
+                }
+            }
+        });
+        // setTimeout(() => dropdownMenu.classList.add('hidden'), 300); // Close menu
+    }
+
+    async function handleGenerateSummary() {
+        if (!transactionId) {
+            summaryStatus.textContent = "Connection ID missing.";
+            summaryStatus.className = "text-xs mt-1 text-red-500";
+            return;
+        }
+        summaryStatus.textContent = "Generating summary...";
+        summaryStatus.className = "text-xs mt-1 text-gray-500";
+        generateSummaryButton.disabled = true;
+
+        try {
+            const response = await fetch(`/addi/v1/summary/${transactionId}`);
+            if (!response.ok) {
+                const errorText = await response.text();
+                throw new Error(`HTTP error! status: ${response.status}. ${errorText}`);
+            }
+            const summaryText = await response.text();
+            displayMessage({
+                participant: "System",
+                timestamp: new Date().toISOString(),
+                text: summaryText,
+                translated: "" // Not applicable for summary
+            }, true); // true for isSummary
+            summaryStatus.textContent = "Summary generated.";
+            summaryStatus.className = "text-xs mt-1 text-green-600";
+        } catch (error) {
+            console.error("Failed to generate summary:", error);
+            summaryStatus.textContent = "Summary failed.";
+            summaryStatus.className = "text-xs mt-1 text-red-500";
+            displayMessage({ // Display error in chat
+                participant: "System",
+                timestamp: new Date().toISOString(),
+                text: `Error generating summary: ${error.message}`,
+                translated: ""
+            }, true);
+        } finally {
+            generateSummaryButton.disabled = false;
+            setTimeout(() => dropdownMenu.classList.add('hidden'), 500); // Close menu
+        }
+    }
+
+    async function searchANIforTransaction(value) {
+        if (!value) {
+            summaryStatus.textContent = "ANI is missing.";
+            summaryStatus.className = "text-xs mt-1 text-red-500";
+            return;
+        }
+        summaryStatus.textContent = "Searching for Transaction...[" + value + "]";
+        summaryStatus.className = "text-xs mt-1 text-gray-500";
+        generateSummaryButton.disabled = true;
+
+        try {
+            const response =  await fetch(`/addi/v1/find/${value}`);
+            if (!response.ok) {
+                const errorText =  await response;
+                throw new Error(`HTTP error! status: ${response.status}. ${errorText}`);
+            }
+
+            const data = await response.json();
+            const searchText = await data.transaction_id;
+            transactionId = searchText;
+            summaryStatus.textContent = "Search found [" + searchText + "]";
+            summaryStatus.className = "text-xs mt-1 text-green-600";
+            foundTransaction();
+        } catch (error) {
+            console.error("Failed to find transaction:", error);
+            summaryStatus.textContent = "ANI Search failed.";
+            summaryStatus.className = "text-xs mt-1 text-red-500";
+            displayMessage({ // Display error in chat
+                participant: "System",
+                timestamp: new Date().toISOString(),
+                text: `Error finding transaction: ${error.message}`,
+                translated: ""
+            }, true);
+        } finally {
+            setTimeout(() => dropdownMenu.classList.add('hidden'), 500); // Close menu
+        }
+    }
+
+    // Search for SESSION on ADDI
+
+
+    // Menu Toggle
+    menuButton.addEventListener('click', (event) => {
+        event.stopPropagation(); // Prevent click from bubbling to document
+        dropdownMenu.classList.toggle('hidden');
+    });
+
+    // Close dropdown if clicked outside
+    document.addEventListener('click', (event) => {
+        if (!dropdownMenu.classList.contains('hidden') && !menuButton.contains(event.target) && !dropdownMenu.contains(event.target)) {
+            dropdownMenu.classList.add('hidden');
+        }
+    });
+
+    // Initialize
+    function initializeApp() {
+        ani = getUrlParameter('ANI');
+        searchANIforTransaction(ani);
+        //transactionId = getUrlParameter('SESSION_ID'); // Get 'id' from URL, e.g., ?id=12345
+    }
+
+    function foundTransaction() {
+        if (transactionId) {
+            WEBSOCKET_URL = `wss://addi-dev.ttec-cloudapps.com/live/${transactionId}/ws`;
+            connectWebSocket();
+            fetchLanguages(); // Fetch languages on load
+        } else {
+            connectionStatus.textContent = "Error: Unable to locate call with ANI [" + ani + "]";
+            connectionStatus.className = "text-sm text-red-500 font-bold";
+            messageInput.disabled = true;
+            sendButton.disabled = true;
+            messageInput.placeholder = "Connection ID missing";
+            menuButton.disabled = true;
+        }
+
+        languageSelect.addEventListener('change', handleChangeTargetLanguage);
+        toggleTranslatedCheckbox.addEventListener('change', handleToggleTranslatedText);
+        generateSummaryButton.addEventListener('click', handleGenerateSummary);
+        sendButton.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (event) => {
+            if (event.key === 'Enter') sendMessage();
+        });
+    }
+    document.addEventListener('DOMContentLoaded', initializeApp);
+</script>
+
+</body>
+</html>
